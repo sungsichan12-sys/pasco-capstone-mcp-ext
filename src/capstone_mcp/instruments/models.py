@@ -8,6 +8,10 @@ from typing import Final, Literal
 
 from pydantic import Field, FiniteFloat, computed_field, model_validator
 
+from capstone_mcp.emulation.models import (  # noqa: TC001 - pydantic needs them
+    VirtualDeviceRequest,
+    VirtualDeviceResult,
+)
 from capstone_mcp.models import Model
 
 # ---------------------------------------------------------------------------
@@ -27,6 +31,7 @@ class InstrumentAction(StrEnum):
     SCAN_WIRELESS = "scan_wireless"
     CONNECT_WIRELESS = "connect_wireless"
     CALIBRATE_SENSOR = "calibrate_sensor"
+    VIRTUAL_DEVICE = "virtual_device"
 
 
 type WaveformType = Literal["Sine", "Square", "Triangle", "Ramp", "DC"]
@@ -446,6 +451,7 @@ class InstrumentRequest(Model):
     scan_wireless: ScanWirelessSensorsRequest | None = None
     connect_wireless: ConnectWirelessSensorRequest | None = None
     calibrate_sensor: CalibrateSensorRequest | None = None
+    virtual_device: VirtualDeviceRequest | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -496,6 +502,7 @@ class InstrumentResult(Model):
     scan_wireless: ScanWirelessSensorsResult | None = None
     connect_wireless: ConnectWirelessSensorResult | None = None
     calibrate_sensor: CalibrateSensorResult | None = None
+    virtual_device: VirtualDeviceResult | None = None
 
     @computed_field
     @property

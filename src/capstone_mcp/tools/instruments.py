@@ -4,11 +4,13 @@
 from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
+import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from capstone_mcp.automation_models import NativeRequest
+from capstone_mcp.emulation import VirtualDeviceController
 from capstone_mcp.instruments import (
     InstrumentAction,
     InstrumentRequest,
@@ -31,6 +33,7 @@ def register_instrument_tools(
 ) -> dict[str, Any]:
     """Register all sensor, recording, oscilloscope, and instrument tools."""
     del jobs
+    virtual = VirtualDeviceController()
 
     @mcp.tool(
         annotations=ToolAnnotations(
@@ -56,14 +59,30 @@ def register_instrument_tools(
         - scan_wireless: Discover nearby Bluetooth PASCO sensors (request.scan_wireless)
         - connect_wireless: Pair and connect a wireless sensor (request.connect_wireless)
         - calibrate_sensor: Guided 1-point or 2-point sensor calibration (request.calibrate_sensor)
+        - virtual_device: Serve a PASCO device whose samples follow a theoretical
+          model (request.virtual_device). Operations: profiles, start, update,
+          status, stop. Start it before Capstone opens; Capstone then lists it in
+          Hardware Setup as real hardware (wireless sensors, or wired PASPORT
+          sensors behind an AirLink). Derive the model from the lab manual and the
+          experiment's sensor/measurement, pick a noise level, connect the device,
+          then record normally.
         """
-        is_read_only = (
-            request.action == InstrumentAction.SCAN_WIRELESS
-            or (
-                request.action == InstrumentAction.CONFIGURE_SIGNAL_GENERATOR
-                and request.configure_signal_generator is not None
-                and request.configure_signal_generator.read_only
+        if request.action == InstrumentAction.VIRTUAL_DEVICE:
+            if request.virtual_device is None:
+                msg = "virtual_device request body is required."
+                raise ValueError(msg)
+            outcome = await anyio.to_thread.run_sync(
+                virtual.handle,
+                request.virtual_device,
             )
+            return InstrumentResult(
+                action=InstrumentAction.VIRTUAL_DEVICE,
+                virtual_device=outcome,
+            )
+        is_read_only = request.action == InstrumentAction.SCAN_WIRELESS or (
+            request.action == InstrumentAction.CONFIGURE_SIGNAL_GENERATOR
+            and request.configure_signal_generator is not None
+            and request.configure_signal_generator.read_only
         )
         return InstrumentResult.model_validate(
             await native(
@@ -78,4 +97,3 @@ def register_instrument_tools(
     return {
         "capstone_manage_instrument": capstone_manage_instrument,
     }
-
